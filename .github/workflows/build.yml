@@ -39,12 +39,6 @@ jobs:
       - name: install frontend dependencies
         run: pnpm install --ignore-scripts
       
-      - name: rebuild native modules
-        run: pnpm rebuild sharp
-      
-      - name: generate icons
-        run: pnpm generate-icons
-      
       - name: build
         run: pnpm build-app
       

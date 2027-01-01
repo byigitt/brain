@@ -196,7 +196,7 @@ pnpm tauri:build
 ## 📝 Notes
 
 - Icons are automatically embedded in all platform builds
-- The brain icon with gradient background will appear in:
+- The app icon comes from `src-tauri/icons/icon.svg` and appears in:
   - Windows: Taskbar, Explorer, Start Menu
   - macOS: Dock, Finder, Launchpad
   - Linux: Application menu, dock (depends on DE)

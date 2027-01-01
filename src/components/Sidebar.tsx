@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { getNotesFolder } from '../lib/storage';
 import type { Note } from '../types';
+import { BrainMark } from './BrainMark';
 
 interface SidebarProps {
   notes: Note[];
@@ -76,7 +77,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className="sidebar">
       <header className="sidebar-header" data-tauri-drag-region>
-        <span className="brand">brain</span>
+        <span className="brand">
+          <BrainMark size={18} /> brain
+        </span>
         <button className="icon-button" onClick={onCollapse} title="Hide sidebar (Ctrl+B)">
           <CollapseIcon size={16} />
         </button>
