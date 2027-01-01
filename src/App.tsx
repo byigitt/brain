@@ -1,435 +1,378 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { ask, message } from '@tauri-apps/plugin-dialog';
+import { Eye, EyeOff, PanelLeft, PanelRight, Plus } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
-import { NoteEditor } from './components/NoteEditor';
+import { NoteEditor, type NoteEditorHandle } from './components/NoteEditor';
+import { EmptyState } from './components/EmptyState';
+import { Glass } from './components/Glass';
+import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { ConfirmModal } from './components/ConfirmModal';
-import { TitleBar } from './components/TitleBar';
+import { SaveIndicator, type SaveStatus } from './components/SaveIndicator';
+import { WindowControls } from './components/WindowControls';
 import { ContextMenu } from './components/ContextMenu';
-import { ThemeProvider, useTheme } from './contexts/ThemeContext';
-import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { storage } from './lib/storage';
-import { Note } from './types';
-import { PanelLeft } from 'lucide-react';
+import { SettingsProvider, useSettings } from './contexts/SettingsContext';
+import { isInEditor, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { matchesQuery } from './lib/noteText';
+import { chooseNotesFolder, deleteNote, loadNotes, saveNote } from './lib/storage';
+import type { Note } from './types';
+
+const SIDEBAR_MIN = 200;
+const SIDEBAR_MAX = 500;
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function AppContent() {
   const [notes, setNotes] = useState<Note[]>([]);
-  const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
-  const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
-  const [sidebarWidth, setSidebarWidth] = useState(280);
+  const [showSettings, setShowSettings] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(256);
   const [isResizing, setIsResizing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [zenMode, setZenMode] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const [sidebarPosition, setSidebarPosition] = useState<'left' | 'right'>(
-    () => (localStorage.getItem('sidebarPosition') as 'left' | 'right') || 'left'
+    () => (localStorage.getItem('sidebarPosition') as 'left' | 'right') || 'left',
   );
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [previousFocusElement, setPreviousFocusElement] = useState<HTMLElement | null>(null);
-  const { toggleTheme } = useTheme();
-  const editorRef = useRef<any>(null);
+  const { toggleTheme } = useSettings();
+  const editorRef = useRef<NoteEditorHandle>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusBeforeEditor = useRef<HTMLElement | null>(null);
 
-  // Load notes on mount
-  useEffect(() => {
-    loadNotes();
+  // Latest notes, readable between renders. Written only by `updateNotes`.
+  const notesRef = useRef<Note[]>([]);
+  // Notes whose latest version is not on disk yet.
+  const unsavedIds = useRef(new Set<string>());
+
+  const updateNotes = useCallback((next: Note[]) => {
+    notesRef.current = next;
+    setNotes(next);
   }, []);
 
-  const loadNotes = async () => {
-    setIsLoading(true);
+  const persist = useCallback(async (id: string) => {
+    const note = notesRef.current.find(n => n.id === id);
+    if (!note) return;
+    unsavedIds.current.add(id);
+    setSaveStatus('saving');
     try {
-      const loadedNotes = await storage.getAllNotes();
-      setNotes(loadedNotes);
-      setFilteredNotes(loadedNotes);
-      
-      // If there are notes and none selected, select the first one
-      if (loadedNotes.length > 0 && !selectedNote) {
-        setSelectedNote(loadedNotes[0]);
-      }
+      await saveNote(note);
+      // Still unsaved if it was edited again during the write.
+      if (notesRef.current.includes(note)) unsavedIds.current.delete(id);
+      setSaveStatus('saved');
     } catch (error) {
-      console.error('Error loading notes:', error);
+      console.error('Error saving note:', error);
+      setSaveStatus('error');
+    }
+  }, []);
+
+  /** Writes every pending edit. Resolves to whether all of them are on disk. */
+  const saveAll = useCallback(async () => {
+    editorRef.current?.flush();
+    await Promise.all([...unsavedIds.current].map(persist));
+    return unsavedIds.current.size === 0;
+  }, [persist]);
+
+  const reload = useCallback(async () => {
+    try {
+      const loaded = await loadNotes();
+      updateNotes(loaded);
+      setSelectedId(loaded[0]?.id ?? null);
+      setLoadError(null);
+    } catch (error) {
+      updateNotes([]);
+      setSelectedId(null);
+      setLoadError(errorMessage(error));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [updateNotes]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    if (saveStatus !== 'saved') return;
+    const timer = setTimeout(() => setSaveStatus('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [saveStatus]);
+
+  useEffect(() => {
+    const flush = () => editorRef.current?.flush();
+    window.addEventListener('blur', flush);
+    const unlisten = getCurrentWindow().onCloseRequested(async event => {
+      if (await saveAll()) return;
+      const close = await ask('Your latest changes could not be saved. Close anyway?', {
+        title: 'brain',
+        kind: 'warning',
+      });
+      if (!close) event.preventDefault();
+    });
+    return () => {
+      window.removeEventListener('blur', flush);
+      void unlisten.then(stop => stop());
+    };
+  }, [saveAll]);
+
+  const handleEdit = useCallback(
+    (id: string, title: string, content: string) => {
+      updateNotes(
+        notesRef.current.map(note =>
+          note.id === id ? { ...note, title, content, updatedAt: new Date() } : note,
+        ),
+      );
+      void persist(id);
+    },
+    [persist, updateNotes],
+  );
+
+  const selectNote = useCallback((id: string) => {
+    editorRef.current?.flush();
+    setSelectedId(id);
+  }, []);
+
+  const filteredNotes = useMemo(
+    () => (query.trim() ? notes.filter(note => matchesQuery(note, query)) : notes),
+    [notes, query],
+  );
+  const selectedNote = notes.find(note => note.id === selectedId) ?? null;
+  const noteToDelete = notes.find(note => note.id === deletingId) ?? null;
 
   const handleCreateNote = () => {
-    // Create minimal note object first
-    const newNote: Note = {
-      id: Date.now().toString(),
-      title: 'New Note',
-      content: '', // Start with empty content for faster creation
-      createdAt: new Date(),
-      updatedAt: new Date(),
+    if (loadError) return;
+    editorRef.current?.flush();
+    const now = new Date();
+    const note: Note = {
+      id: now.getTime().toString(),
+      title: 'Untitled',
+      content: '',
+      createdAt: now,
+      updatedAt: now,
       tags: [],
     };
-
-    // Update state immediately for instant feedback
-    setNotes([newNote, ...notes]);
-    setFilteredNotes([newNote, ...filteredNotes]);
-    
-    // Directly set the selected note without saving the previous one
-    setSelectedNote(newNote);
-    
-    // Note will be saved when user starts typing (through the editor's onChange)
+    updateNotes([note, ...notesRef.current]);
+    setQuery('');
+    setSelectedId(note.id);
+    void persist(note.id);
   };
 
-  const handleSaveNote = async (updatedNote: Note) => {
-    await storage.saveNote(updatedNote);
-    
-    const updatedNotes = notes.map(note => 
-      note.id === updatedNote.id ? updatedNote : note
-    );
-    
-    setNotes(updatedNotes);
-    setFilteredNotes(updatedNotes);
-    setSelectedNote(updatedNote);
+  const askToDelete = (id: string | null) => {
+    // The dialog names the note, so its title has to be current.
+    editorRef.current?.flush();
+    setDeletingId(id);
   };
 
-  const handleDeleteNote = async (note: Note) => {
-    setNoteToDelete(note);
-    setShowDeleteConfirm(true);
-  };
-
-  const confirmDelete = async () => {
+  const handleConfirmDelete = async () => {
     if (!noteToDelete) return;
-    
-    // Cancel any pending saves
-    if (editorRef.current?.cancelSave) {
-      editorRef.current.cancelSave();
-    }
-    
-    await storage.deleteNote(noteToDelete.id);
-    const updatedNotes = notes.filter(note => note.id !== noteToDelete.id);
-    setNotes(updatedNotes);
-    setFilteredNotes(updatedNotes);
-    
-    if (selectedNote?.id === noteToDelete.id) {
-      setSelectedNote(updatedNotes.length > 0 ? updatedNotes[0] : null);
-    }
-    
-    setShowDeleteConfirm(false);
-    setNoteToDelete(null);
-  };
+    const { id } = noteToDelete;
+    setDeletingId(null);
+    // Queue a pending edit before the delete, so it can't bring the file back.
+    editorRef.current?.flush();
 
-  const cancelDelete = () => {
-    setShowDeleteConfirm(false);
-    setNoteToDelete(null);
-  };
-
-  const handleSearch = async (query: string) => {
-    if (query.trim() === '') {
-      setFilteredNotes(notes);
-    } else {
-      const results = await storage.searchNotes(query);
-      setFilteredNotes(results);
+    const index = notesRef.current.findIndex(note => note.id === id);
+    const note = notesRef.current[index];
+    const remaining = notesRef.current.filter(other => other !== note);
+    updateNotes(remaining);
+    if (selectedId === id) {
+      setSelectedId(remaining[Math.min(index, remaining.length - 1)]?.id ?? null);
+    }
+    try {
+      await deleteNote(id);
+      unsavedIds.current.delete(id);
+    } catch (error) {
+      updateNotes(notesRef.current.toSpliced(index, 0, note));
+      await message(`The note could not be deleted: ${errorMessage(error)}`, {
+        title: 'brain',
+        kind: 'error',
+      });
     }
   };
 
-  const handleNextNote = async () => {
+  const selectOffset = (offset: 1 | -1) => {
     if (filteredNotes.length === 0) return;
-    const currentIndex = filteredNotes.findIndex(n => n.id === selectedNote?.id);
-    const nextIndex = (currentIndex + 1) % filteredNotes.length;
-    await handleSelectNote(filteredNotes[nextIndex]);
+    const current = filteredNotes.findIndex(note => note.id === selectedId);
+    const next =
+      current === -1 ? 0 : (current + offset + filteredNotes.length) % filteredNotes.length;
+    selectNote(filteredNotes[next].id);
   };
 
-  const handlePrevNote = async () => {
-    if (filteredNotes.length === 0) return;
-    const currentIndex = filteredNotes.findIndex(n => n.id === selectedNote?.id);
-    const prevIndex = currentIndex === 0 ? filteredNotes.length - 1 : currentIndex - 1;
-    await handleSelectNote(filteredNotes[prevIndex]);
+  const handleChangeFolder = async () => {
+    // Pending edits belong to the folder that is open now.
+    if (!(await saveAll())) return;
+    if (await chooseNotesFolder()) await reload();
   };
 
-  const handleSelectNote = async (note: Note | null, skipSave: boolean = false) => {
-    // Save current note before switching (unless explicitly skipped)
-    if (!skipSave && selectedNote && editorRef.current?.save) {
-      await editorRef.current.save();
-    }
-    
-    // If selecting a note, load its full content (sidebar only has preview)
-    if (note) {
-      const fullNote = await storage.getNote(note.id);
-      setSelectedNote(fullNote);
+  const toggleEditorFocus = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (isInEditor(active)) {
+      focusBeforeEditor.current?.focus();
     } else {
-      setSelectedNote(null);
+      focusBeforeEditor.current = active;
+      editorRef.current?.focus();
     }
   };
 
-  const handleStoragePathChange = async () => {
-    // Reload notes from new location
-    await loadNotes();
+  const toggleSidebar = () => setSidebarCollapsed(collapsed => !collapsed);
+  const toggleZenMode = () => setZenMode(on => !on);
+
+  const toggleSidebarPosition = () => {
+    const next = sidebarPosition === 'left' ? 'right' : 'left';
+    setSidebarPosition(next);
+    localStorage.setItem('sidebarPosition', next);
   };
 
-  const handleToggleSidebar = () => {
-    setSidebarCollapsed(!sidebarCollapsed);
-  };
-
-  const handleToggleSidebarPosition = () => {
-    const newPosition = sidebarPosition === 'left' ? 'right' : 'left';
-    setSidebarPosition(newPosition);
-    localStorage.setItem('sidebarPosition', newPosition);
-  };
-
-  const handleSidebarContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setContextMenu({ x: e.clientX, y: e.clientY });
-  };
-
-  const handleToggleZenMode = () => {
-    setZenMode(!zenMode);
-  };
-
-  const handleEscape = () => {
-    setShowShortcuts(false);
-    // Clear search if search input is focused
-    const searchInput = document.querySelector('input[type="text"]') as HTMLInputElement;
-    if (searchInput && document.activeElement === searchInput) {
-      searchInput.value = '';
-      searchInput.blur();
-      handleSearch('');
-    }
-  };
-
-  // Mouse handlers for resizing
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isResizing) return;
-    const newWidth = e.clientX;
-    if (newWidth >= 200 && newWidth <= 500) {
-      setSidebarWidth(newWidth);
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsResizing(false);
-  };
-
-  // Effect for resize handling - must be before any conditional returns
   useEffect(() => {
-    if (isResizing) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-    }
-  }, [isResizing]);
+    if (!isResizing) return;
+    const handleMove = (e: PointerEvent) => {
+      const width = sidebarPosition === 'left' ? e.clientX : window.innerWidth - e.clientX;
+      setSidebarWidth(Math.min(Math.max(width, SIDEBAR_MIN), SIDEBAR_MAX));
+    };
+    const stop = () => setIsResizing(false);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', stop);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', stop);
+    };
+  }, [isResizing, sidebarPosition]);
 
-  // Use handleCreateNote directly - no need for debouncing since it's instant now
-
-  // Keyboard shortcuts
-  useKeyboardShortcuts(
-    handleCreateNote,
-    () => editorRef.current?.save?.(),
-    () => (document.querySelector('input[type="text"]') as HTMLInputElement)?.focus(),
-    () => setShowShortcuts(true),
-    () => selectedNote && handleDeleteNote(selectedNote),
-    toggleTheme,
-    handleNextNote,
-    handlePrevNote,
-    handleEscape,
-    () => {
-      const activeElement = document.activeElement as HTMLElement;
-      const isInEditor = activeElement?.closest('.ProseMirror') || 
-                        activeElement?.closest('.bn-editor') ||
-                        activeElement?.hasAttribute('contenteditable');
-      
-      if (isInEditor && previousFocusElement) {
-        // Go back to previous focus
-        previousFocusElement.focus();
-        setPreviousFocusElement(null);
-      } else if (!isInEditor) {
-        // Save current focus and go to editor
-        setPreviousFocusElement(activeElement);
-        if (editorRef.current?.focus) {
-          editorRef.current.focus();
-        }
-      }
+  useKeyboardShortcuts(!showShortcuts && !showSettings && !noteToDelete, {
+    newNote: handleCreateNote,
+    save: () => void saveAll(),
+    search: () => {
+      setSidebarCollapsed(false);
+      searchRef.current?.focus();
     },
-    handleToggleSidebar,
-    handleToggleZenMode
-  );
+    showShortcuts: () => setShowShortcuts(true),
+    showSettings: () => setShowSettings(true),
+    toggleSidebar,
+    deleteNote: () => askToDelete(selectedId),
+    toggleTheme,
+    toggleZenMode,
+    nextNote: () => selectOffset(1),
+    prevNote: () => selectOffset(-1),
+    toggleEditorFocus,
+  });
 
-  if (isLoading) {
-    return (
-      <div style={{
-        height: '100vh',
-        width: '100vw',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'var(--bg)'
-      }}>
-        <div style={{ color: 'var(--muted)' }}>Loading...</div>
-      </div>
-    );
-  }
+  const SidebarIcon = sidebarPosition === 'left' ? PanelLeft : PanelRight;
 
   return (
-    <>
-      <div style={{
-        height: '100vh',
-        width: '100vw',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'var(--bg)',
-        overflow: 'hidden'
-      }}>
-        <TitleBar onShowShortcuts={() => setShowShortcuts(true)} />
-        <div style={{
-          flex: 1,
-          display: 'flex',
-          overflow: 'hidden',
-          position: 'relative'
-        }}>
-          <>
-            {/* Toggle button - always visible */}
+    <div
+      className="app"
+      data-sidebar={sidebarPosition}
+      data-collapsed={sidebarCollapsed || undefined}
+      data-zen={zenMode || undefined}
+      data-resizing={isResizing || undefined}
+    >
+      <div
+        className="sidebar-slot"
+        style={{ width: sidebarCollapsed ? 0 : sidebarWidth }}
+        inert={sidebarCollapsed}
+        onContextMenu={e => {
+          e.preventDefault();
+          setContextMenu({ x: e.clientX, y: e.clientY });
+        }}
+      >
+        <div style={{ width: sidebarWidth, height: '100%' }}>
+          <Sidebar
+            notes={filteredNotes}
+            selectedId={selectedId}
+            query={query}
+            searchRef={searchRef}
+            collapseIcon={SidebarIcon}
+            onQueryChange={setQuery}
+            onSelectNote={selectNote}
+            onDeleteNote={askToDelete}
+            onChangeFolder={handleChangeFolder}
+            onCollapse={toggleSidebar}
+            onShowShortcuts={() => setShowShortcuts(true)}
+            onShowSettings={() => setShowSettings(true)}
+          />
+        </div>
+        <div className="resize-handle" onPointerDown={() => setIsResizing(true)} />
+      </div>
+
+      <main className="main">
+        <header className="topbar" data-tauri-drag-region>
+          <Glass className="topbar-group">
             {sidebarCollapsed && (
               <button
-                onClick={handleToggleSidebar}
-                style={{
-                  position: 'absolute',
-                  [sidebarPosition === 'left' ? 'left' : 'right']: '0.75rem',
-                  bottom: '0.75rem',
-                  width: '36px',
-                  height: '36px',
-                  backgroundColor: 'var(--surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '0.5rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  zIndex: 20,
-                  color: 'var(--muted)',
-                  transition: 'all 150ms',
-                  opacity: zenMode ? 0.3 : 1
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.backgroundColor = 'var(--surface-hover)';
-                  e.currentTarget.style.color = 'var(--accent)';
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                  e.currentTarget.style.opacity = '1';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.backgroundColor = 'var(--surface)';
-                  e.currentTarget.style.color = 'var(--muted)';
-                  e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.opacity = zenMode ? '0.3' : '1';
-                }}
-                title="Expand sidebar (Ctrl+B)"
+                className="icon-button"
+                onClick={toggleSidebar}
+                title="Show sidebar (Ctrl+B)"
               >
-                <PanelLeft size={18} />
+                <SidebarIcon size={16} />
               </button>
             )}
-            
-            <div 
-              style={{ 
-                width: sidebarCollapsed ? '0px' : `${sidebarWidth}px`,
-                position: 'relative',
-                flexShrink: 0,
-                transition: 'width 200ms ease-in-out',
-                overflow: 'hidden',
-                order: sidebarPosition === 'left' ? 0 : 2
-              }}
-              onContextMenu={handleSidebarContextMenu}
-            >
-              <div style={{
-                width: `${sidebarWidth}px`,
-                height: '100%',
-                position: 'absolute',
-                left: 0,
-                top: 0
-              }}>
-                <Sidebar
-                  notes={filteredNotes}
-                  selectedNote={selectedNote}
-                  onSelectNote={handleSelectNote}
-                  onCreateNote={handleCreateNote}
-                  onDeleteNote={handleDeleteNote}
-                  onSearch={handleSearch}
-                  onShowShortcuts={() => setShowShortcuts(true)}
-                  toggleTheme={toggleTheme}
-                  onStoragePathChange={handleStoragePathChange}
-                  collapsed={sidebarCollapsed}
-                  onToggleCollapse={handleToggleSidebar}
-                  zenMode={zenMode}
-                />
-                {/* Resize handle */}
-                {!sidebarCollapsed && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      [sidebarPosition === 'left' ? 'right' : 'left']: -2,
-                      bottom: 0,
-                      width: '4px',
-                      cursor: 'col-resize',
-                      backgroundColor: isResizing ? 'var(--accent)' : 'transparent',
-                      transition: 'background-color 150ms',
-                      zIndex: 10
-                    }}
-                    onMouseDown={() => setIsResizing(true)}
-                    onMouseEnter={e => {
-                      if (!isResizing) {
-                        e.currentTarget.style.backgroundColor = 'var(--border)';
-                      }
-                    }}
-                    onMouseLeave={e => {
-                      if (!isResizing) {
-                        e.currentTarget.style.backgroundColor = 'transparent';
-                      }
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          </>
-          <div style={{ flex: 1, display: 'flex', order: 1 }}>
-            <NoteEditor
-              ref={editorRef}
-              note={selectedNote}
-              onSave={handleSaveNote}
-              zenMode={zenMode}
-              onToggleZenMode={handleToggleZenMode}
-            />
-          </div>
-        </div>
-      </div>
-      <ShortcutsModal 
-        isOpen={showShortcuts}
-        onClose={() => setShowShortcuts(false)}
-      />
-      <ConfirmModal
-        isOpen={showDeleteConfirm}
-        title="Delete Note"
-        message={`Are you sure you want to delete "${noteToDelete?.title || 'this note'}"? This action cannot be undone.`}
-        confirmText="Delete"
-        cancelText="Cancel"
-        onConfirm={confirmDelete}
-        onCancel={cancelDelete}
-        danger={true}
-      />
-      {contextMenu && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          onClose={() => setContextMenu(null)}
-          sidebarPosition={sidebarPosition}
-          onTogglePosition={handleToggleSidebarPosition}
+            {selectedNote && <h1 className="topbar-title">{selectedNote.title}</h1>}
+            <button className="icon-button" onClick={handleCreateNote} title="New note (Ctrl+N)">
+              <Plus size={16} />
+            </button>
+          </Glass>
+          {selectedNote && (
+            <Glass className="topbar-group zen-button">
+              <button
+                className="icon-button"
+                onClick={toggleZenMode}
+                title={`${zenMode ? 'Exit' : 'Enter'} Zen mode (Ctrl+Shift+Z)`}
+              >
+                {zenMode ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </Glass>
+          )}
+        </header>
+
+        {selectedNote ? (
+          <NoteEditor
+            key={selectedNote.id}
+            ref={editorRef}
+            note={selectedNote}
+            zoom={zoom}
+            onEdit={handleEdit}
+            onZoom={setZoom}
+          />
+        ) : (
+          <EmptyState isLoading={isLoading} error={loadError} />
+        )}
+        <SaveIndicator status={saveStatus} />
+      </main>
+
+      <WindowControls />
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      {noteToDelete && (
+        <ConfirmModal
+          title="Delete Note"
+          message={`Are you sure you want to delete "${noteToDelete.title}"? This action cannot be undone.`}
+          confirmText="Delete"
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingId(null)}
         />
       )}
-    </>
+      {contextMenu && (
+        <ContextMenu
+          {...contextMenu}
+          onClose={() => setContextMenu(null)}
+          sidebarPosition={sidebarPosition}
+          onTogglePosition={toggleSidebarPosition}
+        />
+      )}
+    </div>
   );
 }
 
-function App() {
+export default function App() {
   return (
-    <ThemeProvider>
+    <SettingsProvider>
       <AppContent />
-    </ThemeProvider>
+    </SettingsProvider>
   );
 }
-
-export default App;

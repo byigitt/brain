@@ -1,7 +1,7 @@
 {
   "name": "brain",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,32 +11,31 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "generate-icons": "node generate-icons.mjs",
-    "build-app": "pnpm build && pnpm tauri:build"
+    "build-app": "tauri build"
   },
   "dependencies": {
-    "@blocknote/core": "^0.35.0",
-    "@blocknote/mantine": "^0.35.0",
-    "@blocknote/react": "^0.35.0",
-    "@mantine/core": "^8.2.4",
-    "@mantine/hooks": "^8.2.4",
-    "@tauri-apps/api": "^1.6.0",
+    "@blocknote/core": "^0.59.0",
+    "@blocknote/mantine": "^0.59.0",
+    "@blocknote/react": "^0.59.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
+    "@mantine/core": "^9.9.3",
+    "@mantine/hooks": "^9.9.3",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "localforage": "^1.10.0",
-    "lucide-react": "^0.539.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "lucide-react": "^1.98.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.0.0",
-    "@tauri-apps/cli": "^1",
-    "@types/node": "^20.0.0",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@types/react-router-dom": "^5.3.3",
-    "@vitejs/plugin-react": "^4.6.0",
-    "sharp": "^0.34.3",
-    "tailwindcss": "^4.0.0",
-    "terser": "^5.43.1",
-    "typescript": "~5.8.3",
-    "vite": "^7.0.4"
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "sharp": "^0.35.6",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6"
   }
 }

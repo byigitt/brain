@@ -1,81 +1,47 @@
 {
-  "$schema": "https://schema.tauri.app/config/1",
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "brain",
+  "version": "0.2.0",
+  "identifier": "com.brain.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
-    "devPath": "http://localhost:1420",
-    "distDir": "../dist"
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
   },
-  "package": {
-    "productName": "brain",
-    "version": "0.1.0"
-  },
-  "tauri": {
-    "allowlist": {
-      "all": false,
-      "shell": {
-        "all": false,
-        "open": true
-      },
-      "fs": {
-        "all": true,
-        "scope": ["$DOCUMENT", "$DOCUMENT/**", "$HOME", "$HOME/**"]
-      },
-      "path": {
-        "all": true
-      },
-      "dialog": {
-        "all": false,
-        "open": true,
-        "save": false,
-        "message": true,
-        "ask": true,
-        "confirm": true
-      },
-      "window": {
-        "all": false,
-        "close": true,
-        "hide": true,
-        "show": true,
-        "maximize": true,
-        "minimize": true,
-        "unmaximize": true,
-        "unminimize": true,
-        "startDragging": true
-      }
-    },
+  "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "brain",
         "width": 1200,
         "height": 800,
-        "resizable": true,
         "minWidth": 900,
         "minHeight": 600,
+        "center": true,
         "decorations": false,
-        "transparent": true,
-        "fileDropEnabled": false,
-        "center": true
+        "dragDropEnabled": false,
+        "useHttpsScheme": true,
+        "transparent": true
       }
     ],
     "security": {
-      "csp": null
-    },
-    "bundle": {
-      "active": true,
-      "targets": "all",
-      "identifier": "com.brain.app",
-      "icon": [
-        "icons/32x32.png",
-        "icons/128x128.png",
-        "icons/128x128@2x.png",
-        "icons/icon.icns",
-        "icons/icon.ico"
-      ],
-      "resources": [],
-      "copyright": "© 2024 brain",
-      "shortDescription": "minimal notes",
-      "longDescription": "brain - think different"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "devCsp": null
     }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "copyright": "© 2025 byigitt",
+    "shortDescription": "minimal notes",
+    "longDescription": "brain - think different"
   }
 }

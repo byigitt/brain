@@ -17,16 +17,11 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo Step 1: Installing dependencies...
-pnpm install
+call pnpm install
 
 echo.
-echo Step 2: Building the frontend...
-pnpm build
-
-echo.
-echo Step 3: Building the Tauri app...
-cd src-tauri
-cargo tauri build
+echo Step 2: Building the app...
+call pnpm build-app
 
 echo.
 echo ========================================
@@ -35,8 +30,8 @@ echo.
 echo The installer can be found at:
 echo src-tauri\target\release\bundle\
 echo.
-echo - MSI installer: msi\brain_0.1.0_x64_en-US.msi
-echo - EXE installer: nsis\brain_0.1.0_x64-setup.exe
+echo - MSI installer: msi\brain_0.2.0_x64_en-US.msi
+echo - EXE installer: nsis\brain_0.2.0_x64-setup.exe
 echo.
 echo ========================================
 pause

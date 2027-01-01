@@ -8,8 +8,8 @@ pnpm build-app       # creates .exe and installers
 
 Output:
 - `src-tauri/target/release/brain.exe`
-- `src-tauri/target/release/bundle/nsis/brain_0.1.0_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/brain_0.1.0_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/brain_0.2.0_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/brain_0.2.0_x64_en-US.msi`
 
 ## 🐧 Linux Build
 
@@ -17,7 +17,7 @@ Output:
 ```bash
 # Ubuntu/Debian
 sudo apt update
-sudo apt install libwebkit2gtk-4.0-dev \
+sudo apt install libwebkit2gtk-4.1-dev \
     build-essential \
     curl \
     wget \
@@ -27,7 +27,7 @@ sudo apt install libwebkit2gtk-4.0-dev \
     librsvg2-dev
 
 # Fedora/RHEL
-sudo dnf install webkit2gtk3-devel \
+sudo dnf install webkit2gtk4.1-devel \
     openssl-devel \
     curl \
     wget \
@@ -35,7 +35,7 @@ sudo dnf install webkit2gtk3-devel \
     librsvg2-devel
 
 # Arch
-sudo pacman -S webkit2gtk \
+sudo pacman -S webkit2gtk-4.1 \
     base-devel \
     curl \
     wget \
@@ -55,9 +55,9 @@ pnpm build-app
 
 Output:
 - `src-tauri/target/release/brain` (executable)
-- `src-tauri/target/release/bundle/deb/brain_0.1.0_amd64.deb` (Debian/Ubuntu)
-- `src-tauri/target/release/bundle/appimage/brain_0.1.0_amd64.AppImage` (Universal)
-- `src-tauri/target/release/bundle/rpm/brain-0.1.0-1.x86_64.rpm` (Fedora/RHEL)
+- `src-tauri/target/release/bundle/deb/brain_0.2.0_amd64.deb` (Debian/Ubuntu)
+- `src-tauri/target/release/bundle/appimage/brain_0.2.0_amd64.AppImage` (Universal)
+- `src-tauri/target/release/bundle/rpm/brain-0.2.0-1.x86_64.rpm` (Fedora/RHEL)
 
 ## 🍎 macOS Build
 
@@ -85,7 +85,7 @@ pnpm build-app
 Output:
 - `src-tauri/target/release/brain` (executable)
 - `src-tauri/target/release/bundle/macos/brain.app` (macOS App)
-- `src-tauri/target/release/bundle/dmg/brain_0.1.0_x64.dmg` (Installer)
+- `src-tauri/target/release/bundle/dmg/brain_0.2.0_x64.dmg` (Installer)
 
 ### Code Signing (Optional but Recommended for Distribution)
 ```bash
@@ -111,16 +111,16 @@ create-dmg \
 Create `Dockerfile`:
 ```dockerfile
 # Build stage
-FROM rust:1.75 as builder
+FROM rust:1-bookworm AS builder
 
 # Install Node.js and pnpm
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
     apt-get install -y nodejs && \
     npm install -g pnpm
 
 # Install dependencies for Tauri
 RUN apt-get update && apt-get install -y \
-    libwebkit2gtk-4.0-dev \
+    libwebkit2gtk-4.1-dev \
     build-essential \
     curl \
     wget \
@@ -142,10 +142,10 @@ COPY . .
 RUN pnpm generate-icons && pnpm build-app
 
 # Runtime stage
-FROM ubuntu:22.04
+FROM debian:bookworm
 
 RUN apt-get update && apt-get install -y \
-    libwebkit2gtk-4.0-37 \
+    libwebkit2gtk-4.1-0 \
     libgtk-3-0 \
     libayatana-appindicator3-1 \
     && rm -rf /var/lib/apt/lists/*
@@ -165,64 +165,12 @@ docker run -it --rm brain-app
 
 ### Using GitHub Actions (Recommended)
 
-Create `.github/workflows/build.yml`:
-```yaml
-name: Build brain
-
-on:
-  push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-
-jobs:
-  build:
-    strategy:
-      matrix:
-        platform: [macos-latest, ubuntu-20.04, windows-latest]
-    
-    runs-on: ${{ matrix.platform }}
-    
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Setup Node
-        uses: actions/setup-node@v3
-        with:
-          node-version: 20
-      
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      
-      - name: Install pnpm
-        run: npm install -g pnpm
-      
-      - name: Install dependencies (Ubuntu)
-        if: matrix.platform == 'ubuntu-20.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libayatana-appindicator3-dev librsvg2-dev
-      
-      - name: Install frontend dependencies
-        run: pnpm install
-      
-      - name: Generate icons
-        run: pnpm generate-icons
-      
-      - name: Build
-        run: pnpm build-app
-      
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v3
-        with:
-          name: brain-${{ matrix.platform }}
-          path: src-tauri/target/release/bundle/
-```
+The workflow is in [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 Push a tag to trigger builds:
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## 🚀 Quick Commands Summary

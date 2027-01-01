@@ -34,6 +34,7 @@
 ### 🎨 editor
 - **notion-style blocks** - rich text editing experience
 - **dark/light themes** - easy on your eyes
+- **liquid glass & rounded corners** - switch either on or off
 - **focus mode** - distraction-free writing
 - **font zoom** - ctrl+scroll to adjust size
 - **resizable sidebar** - customize your workspace
@@ -85,24 +86,39 @@
 <td>create a fresh note</td>
 </tr>
 <tr>
+<td><strong>save</strong></td>
+<td><kbd>ctrl</kbd> + <kbd>s</kbd></td>
+<td>save now (edits also save on their own)</td>
+</tr>
+<tr>
 <td><strong>search</strong></td>
-<td><kbd>ctrl</kbd> + <kbd>/</kbd></td>
+<td><kbd>ctrl</kbd> + <kbd>f</kbd></td>
 <td>find notes instantly</td>
 </tr>
 <tr>
 <td><strong>focus editor</strong></td>
 <td><kbd>ctrl</kbd> + <kbd>enter</kbd></td>
-<td>jump to editor</td>
+<td>jump to the editor and back</td>
 </tr>
 <tr>
 <td><strong>delete note</strong></td>
-<td><kbd>ctrl</kbd> + <kbd>delete</kbd></td>
+<td><kbd>ctrl</kbd> + <kbd>shift</kbd> + <kbd>d</kbd></td>
 <td>remove current note</td>
 </tr>
 <tr>
 <td><strong>toggle theme</strong></td>
-<td><kbd>ctrl</kbd> + <kbd>b</kbd></td>
+<td><kbd>ctrl</kbd> + <kbd>shift</kbd> + <kbd>t</kbd></td>
 <td>switch dark/light</td>
+</tr>
+<tr>
+<td><strong>zen mode</strong></td>
+<td><kbd>ctrl</kbd> + <kbd>shift</kbd> + <kbd>z</kbd></td>
+<td>distraction-free writing</td>
+</tr>
+<tr>
+<td><strong>toggle sidebar</strong></td>
+<td><kbd>ctrl</kbd> + <kbd>b</kbd></td>
+<td>outside the editor; inside it, bold</td>
 </tr>
 <tr>
 <td><strong>shortcuts help</strong></td>
@@ -110,9 +126,14 @@
 <td>show all shortcuts</td>
 </tr>
 <tr>
-<td><strong>navigate</strong></td>
-<td><kbd>↑</kbd> / <kbd>↓</kbd></td>
-<td>move through notes</td>
+<td><strong>settings</strong></td>
+<td><kbd>ctrl</kbd> + <kbd>,</kbd></td>
+<td>theme, liquid glass, rounded corners</td>
+</tr>
+<tr>
+<td><strong>switch note</strong></td>
+<td><kbd>alt</kbd> + <kbd>↑</kbd> / <kbd>alt</kbd> + <kbd>↓</kbd></td>
+<td>previous or next note</td>
 </tr>
 <tr>
 <td><strong>zoom</strong></td>
@@ -124,11 +145,11 @@
 ## 🚀 development
 
 ### prerequisites
-- **node.js** 20+ with pnpm
+- **node.js** 22+ with pnpm
 - **rust** (latest stable)
 - **platform dependencies**:
   - windows: webview2 (pre-installed on win11)
-  - linux: webkit2gtk, libgtk
+  - linux: webkit2gtk 4.1, libgtk
   - macos: xcode command line tools
 
 ### setup
@@ -163,8 +184,8 @@ the project uses github actions for automated cross-platform builds:
 
 ```bash
 # tag a release
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 
 # builds will be available in:
 # github.com/byigitt/brain/actions

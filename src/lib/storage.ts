@@ -1,61 +1,103 @@
-import { fileStorage } from './fileStorage';
-import { migrateToFileStorage } from './storageMigration';
-import { Note } from '../types';
+import { basename, documentDir, join } from '@tauri-apps/api/path';
+import { open } from '@tauri-apps/plugin-dialog';
+import {
+  exists,
+  mkdir,
+  readDir,
+  readTextFile,
+  remove,
+  rename,
+  writeTextFile,
+} from '@tauri-apps/plugin-fs';
+import type { Note } from '../types';
+import { migrateLegacyNotes } from './storageMigration';
 
-// Initialize migration on module load
-let migrationPromise: Promise<boolean> | null = null;
+const FOLDER_KEY = 'brain_storage_path';
+const FOLDER_NAME = 'Brain';
 
-async function ensureMigration() {
-  if (!migrationPromise) {
-    migrationPromise = migrateToFileStorage();
+let migration: Promise<void> | undefined;
+
+/** The notes folder: the one the user chose, or Documents/Brain. */
+export async function getNotesFolder(): Promise<string> {
+  const defaultFolder = await join(await documentDir(), FOLDER_NAME);
+  const saved = localStorage.getItem(FOLDER_KEY);
+
+  if (!saved || saved === defaultFolder) {
+    await mkdir(defaultFolder, { recursive: true });
+    return defaultFolder;
   }
-  return migrationPromise;
+  // `exists` also rejects when the app has no permission for the folder.
+  if (!(await exists(saved).catch(() => false))) {
+    throw new Error(`Can't open ${saved}. Pick the folder again with "Change".`);
+  }
+  return saved;
 }
 
-export const storage = {
-  async getAllNotes(): Promise<Note[]> {
-    await ensureMigration();
-    return fileStorage.getAllNotes();
-  },
+/** Lets the user pick a folder. Notes go in its "Brain" subfolder. */
+export async function chooseNotesFolder(): Promise<boolean> {
+  const selected = await open({
+    directory: true,
+    recursive: true,
+    title: 'Select Notes Storage Folder',
+  });
+  if (!selected) return false;
 
-  async getNote(id: string): Promise<Note | null> {
-    await ensureMigration();
-    return fileStorage.getNote(id);
-  },
+  const folder =
+    (await basename(selected)) === FOLDER_NAME ? selected : await join(selected, FOLDER_NAME);
+  await mkdir(folder, { recursive: true });
+  localStorage.setItem(FOLDER_KEY, folder);
+  return true;
+}
 
-  async saveNote(note: Note): Promise<void> {
-    await ensureMigration();
-    return fileStorage.saveNote(note);
-  },
+/** All notes, newest first. */
+export async function loadNotes(): Promise<Note[]> {
+  await (migration ??= migrateLegacyNotes(saveNote).catch(error => {
+    migration = undefined;
+    throw error;
+  }));
 
-  async deleteNote(id: string): Promise<void> {
-    await ensureMigration();
-    return fileStorage.deleteNote(id);
-  },
+  const folder = await getNotesFolder();
+  const files = (await readDir(folder)).filter(
+    file => file.isFile && file.name.endsWith('.json') && !file.name.startsWith('.'),
+  );
+  const notes = await Promise.all(
+    files.map(async ({ name }) => {
+      try {
+        return reviveNote(JSON.parse(await readTextFile(await join(folder, name))));
+      } catch (error) {
+        console.error(`Skipping unreadable note ${name}:`, error);
+        return null;
+      }
+    }),
+  );
+  return notes
+    .filter(note => note !== null)
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
 
-  async searchNotes(query: string): Promise<Note[]> {
-    await ensureMigration();
-    return fileStorage.searchNotes(query);
-  },
+function reviveNote(note: Note): Note {
+  return { ...note, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) };
+}
 
-  // New methods for file storage
-  async changeStorageFolder(): Promise<string | null> {
-    await ensureMigration();
-    return fileStorage.changeStorageFolder();
-  },
+// Writes run one at a time, in call order: an older save can't land after a
+// newer one or bring back a deleted note.
+let writes: Promise<unknown> = Promise.resolve();
 
-  async getStoragePath(): Promise<string> {
-    await ensureMigration();
-    return fileStorage.getStoragePath();
-  },
+function enqueue(write: () => Promise<void>): Promise<void> {
+  const result = writes.then(write);
+  writes = result.catch(() => {});
+  return result;
+}
 
-  async exportAllNotes(): Promise<string> {
-    await ensureMigration();
-    return fileStorage.exportAllNotes();
-  },
+export function saveNote(note: Note): Promise<void> {
+  return enqueue(async () => {
+    const path = await join(await getNotesFolder(), `${note.id}.json`);
+    // Write next to the note, then swap: a crash can't leave it half written.
+    await writeTextFile(`${path}.tmp`, JSON.stringify(note, null, 2));
+    await rename(`${path}.tmp`, path);
+  });
+}
 
-  async importNotes(jsonData: string): Promise<number> {
-    await ensureMigration();
-    return fileStorage.importNotes(jsonData);
-  }
-};
+export function deleteNote(id: string): Promise<void> {
+  return enqueue(async () => remove(await join(await getNotesFolder(), `${id}.json`)));
+}

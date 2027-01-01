@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { PanelLeft, PanelRight } from 'lucide-react';
 
 interface ContextMenuProps {
@@ -16,82 +16,29 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   sidebarPosition,
   onTogglePosition,
 }) => {
-  React.useEffect(() => {
-    const handleClickOutside = () => {
-      onClose();
-    };
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    document.addEventListener('click', handleClickOutside);
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('click', onClose);
     document.addEventListener('keydown', handleEscape);
-
     return () => {
-      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('click', onClose);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [onClose]);
 
+  // Grows toward the window's middle, so it never leaves the window.
+  const side = sidebarPosition === 'left' ? { left: x } : { right: window.innerWidth - x };
+
   return (
-    <div
-      style={{
-        position: 'fixed',
-        left: x,
-        top: y,
-        backgroundColor: 'var(--surface)',
-        border: '1px solid var(--border)',
-        borderRadius: '0.5rem',
-        padding: '0.25rem',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-        zIndex: 1000,
-        minWidth: '180px',
-        fontFamily: 'JetBrains Mono, monospace',
-        animation: 'fadeIn 150ms ease-out',
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <button
-        onClick={() => {
-          onTogglePosition();
-          onClose();
-        }}
-        style={{
-          width: '100%',
-          padding: '0.5rem 0.75rem',
-          backgroundColor: 'transparent',
-          border: 'none',
-          borderRadius: '0.375rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.75rem',
-          cursor: 'pointer',
-          fontSize: '0.8125rem',
-          color: 'var(--text)',
-          transition: 'all 150ms',
-          textAlign: 'left',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--surface-hover)';
-          e.currentTarget.style.color = 'var(--accent)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent';
-          e.currentTarget.style.color = 'var(--text)';
-        }}
-      >
+    <div className="context-menu" style={{ top: y, ...side }}>
+      <button onClick={onTogglePosition} autoFocus>
         {sidebarPosition === 'left' ? (
           <>
-            <PanelRight size={14} />
-            <span>Move to Right</span>
+            <PanelRight size={14} /> Move to Right
           </>
         ) : (
           <>
-            <PanelLeft size={14} />
-            <span>Move to Left</span>
+            <PanelLeft size={14} /> Move to Left
           </>
         )}
       </button>
