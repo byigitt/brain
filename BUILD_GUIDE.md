@@ -8,8 +8,8 @@ pnpm build-app       # creates .exe and installers
 
 Output:
 - `src-tauri/target/release/brain.exe`
-- `src-tauri/target/release/bundle/nsis/brain_0.2.0_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/brain_0.2.0_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/brain_0.2.1_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/brain_0.2.1_x64_en-US.msi`
 
 ## 🐧 Linux Build
 
@@ -55,9 +55,9 @@ pnpm build-app
 
 Output:
 - `src-tauri/target/release/brain` (executable)
-- `src-tauri/target/release/bundle/deb/brain_0.2.0_amd64.deb` (Debian/Ubuntu)
-- `src-tauri/target/release/bundle/appimage/brain_0.2.0_amd64.AppImage` (Universal)
-- `src-tauri/target/release/bundle/rpm/brain-0.2.0-1.x86_64.rpm` (Fedora/RHEL)
+- `src-tauri/target/release/bundle/deb/brain_0.2.1_amd64.deb` (Debian/Ubuntu)
+- `src-tauri/target/release/bundle/appimage/brain_0.2.1_amd64.AppImage` (Universal)
+- `src-tauri/target/release/bundle/rpm/brain-0.2.1-1.x86_64.rpm` (Fedora/RHEL)
 
 ## 🍎 macOS Build
 
@@ -85,7 +85,7 @@ pnpm build-app
 Output:
 - `src-tauri/target/release/brain` (executable)
 - `src-tauri/target/release/bundle/macos/brain.app` (macOS App)
-- `src-tauri/target/release/bundle/dmg/brain_0.2.0_x64.dmg` (Installer)
+- `src-tauri/target/release/bundle/dmg/brain_0.2.1_x64.dmg` (Installer)
 
 ### Code Signing (Optional but Recommended for Distribution)
 ```bash
@@ -169,8 +169,8 @@ The workflow is in [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 Push a tag to trigger builds:
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 ## 🚀 Quick Commands Summary

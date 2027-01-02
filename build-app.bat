@@ -30,8 +30,8 @@ echo.
 echo The installer can be found at:
 echo src-tauri\target\release\bundle\
 echo.
-echo - MSI installer: msi\brain_0.2.0_x64_en-US.msi
-echo - EXE installer: nsis\brain_0.2.0_x64-setup.exe
+echo - MSI installer: msi\brain_0.2.1_x64_en-US.msi
+echo - EXE installer: nsis\brain_0.2.1_x64-setup.exe
 echo.
 echo ========================================
 pause
